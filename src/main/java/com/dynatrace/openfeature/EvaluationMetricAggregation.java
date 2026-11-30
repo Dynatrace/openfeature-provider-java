@@ -2,7 +2,7 @@ package com.dynatrace.openfeature;
 
 /**
  * One bucket of aggregated evaluations for a single
- * (variant, reason, errorCode, 10s timestamp bucket) tuple.
+ * (variant, reason, errorCode, 10s timestamp bucket, version) tuple.
  *
  * <p>Dimension fields are stored once in the {@link EvaluationMetricKey} that identifies this
  * bucket; this class holds only the mutable {@code count}.
@@ -38,6 +38,10 @@ final class EvaluationMetricAggregation {
 
     long getTimestampSec() {
         return key.getTimestampSec();
+    }
+
+    String getVersion() {
+        return key.getVersion();
     }
 
     long getCount() {

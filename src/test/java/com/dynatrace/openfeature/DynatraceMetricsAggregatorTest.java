@@ -73,26 +73,20 @@ class DynatraceMetricsAggregatorTest {
     }
 
     @Test
-    void metricsAggregatorDropsRecordOnVersionMismatch() {
+    void metricsAggregatorKeysRecordsByEvaluationVersionAcrossSetVersions() {
         DynatraceMetricsAggregator aggregator = new DynatraceMetricsAggregator();
-        aggregator.setVersion("v1");
-        aggregator.record("flag-a", "on", "static", null, 1741780820, "v1");
-        // attempt to record under a different version while map is non-empty
-        aggregator.record("flag-b", "on", "static", null, 1741780820, "v2");
-        assertEquals(1L, aggregator.size(), "record with mismatched version must be dropped");
-        assertEquals("v1", aggregator.getVersion());
-    }
+        aggregator.setVersion("1741780900");
+        aggregator.record("flag-a", "on", "static", null, 1741780820, "1741780800");
+        aggregator.record("flag-a", "on", "static", null, 1741780820, "1741780900");
+        aggregator.record("flag-a", "on", "static", null, 1741780820, "1741780900");
+        aggregator.record("flag-a", "on", "static", null, 1741780820, null);
 
-    @Test
-    void metricsAggregatorDropsRecordOnVersionMismatchEvenWhenMapIsEmpty() {
-        DynatraceMetricsAggregator aggregator = new DynatraceMetricsAggregator();
-        aggregator.setVersion("v1");
-        aggregator.drain();
-        // map is empty but version is still v1 — mismatch must still be rejected;
-        // version transitions are now the provider's responsibility via setVersion()
-        aggregator.record("flag-a", "on", "static", null, 1741780820, "v2");
-        assertEquals(0L, aggregator.size(), "version mismatch must be dropped even on empty map");
-        assertEquals("v1", aggregator.getVersion(), "version must not change via record()");
+        // no evaluation is dropped for differing from the set version
+        Map<EvaluationMetricKey, EvaluationMetricAggregation> flagA = aggregator.drain().getEvaluations().get("flag-a");
+        assertEquals(3, flagA.size());
+        assertEquals(1L, flagA.get(new EvaluationMetricKey("on", "static", null, 1741780820, "1741780800")).getCount());
+        assertEquals(2L, flagA.get(new EvaluationMetricKey("on", "static", null, 1741780820, "1741780900")).getCount());
+        assertEquals(1L, flagA.get(new EvaluationMetricKey("on", "static", null, 1741780820, null)).getCount());
     }
 
     @Test

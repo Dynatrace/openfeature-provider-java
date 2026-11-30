@@ -325,16 +325,19 @@ final class EvaluationMetricsFlusher {
                 if (flagEvaluations == null) {
                     continue;
                 }
-                for (EvaluationMetricAggregation aggregate : flagEvaluations.values()) {
+                for (EvaluationMetricAggregation flagAggregate : flagEvaluations.values()) {
                     ObjectNode eval = evaluations.addObject();
                     eval.put("flagKey", flagKey);
-                    eval.put("variant", aggregate.getVariant());
-                    eval.put("evaluationReason", aggregate.getReason());
-                    if (aggregate.getErrorCode() != null) {
-                        eval.put("errorCode", aggregate.getErrorCode());
+                    eval.put("variant", flagAggregate.getVariant());
+                    eval.put("evaluationReason", flagAggregate.getReason());
+                    if (flagAggregate.getErrorCode() != null) {
+                        eval.put("errorCode", flagAggregate.getErrorCode());
                     }
-                    eval.put("timestampSec", aggregate.getTimestampSec());
-                    eval.put("count", aggregate.getCount());
+                    eval.put("timestampSec", flagAggregate.getTimestampSec());
+                    eval.put("count", flagAggregate.getCount());
+                    if (flagAggregate.getVersion() != null) {
+                        eval.put("version", flagAggregate.getVersion());
+                    }
                 }
             }
 

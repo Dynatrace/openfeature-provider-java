@@ -47,7 +47,7 @@ class EvaluationMetricsFlusherTest {
 
             DynatraceMetricsAggregator aggregator = new DynatraceMetricsAggregator();
             aggregator.setVersion("1741780800");
-            aggregator.record("header-redesign", "control", "targeting_match", null, 1741780820L);
+            aggregator.record("header-redesign", "control", "targeting_match", null, 1741780820L, "1741780700");
             aggregator.record("deleted-flag", "__default__", "error", "flag_not_found", 1741780820L);
             EvaluationMetricsFlusher flusher = new EvaluationMetricsFlusher(
                     aggregator,
@@ -75,11 +75,11 @@ class EvaluationMetricsFlusherTest {
             assertTrue(body.contains(
                     "\"flagKey\":\"header-redesign\",\"variant\":\"control\","
                             + "\"evaluationReason\":\"targeting_match\","
-                            + "\"timestampSec\":1741780820,\"count\":1"), body);
+                            + "\"timestampSec\":1741780820,\"count\":1,\"version\":\"1741780700\"}"), body);
             assertTrue(body.contains(
                     "\"flagKey\":\"deleted-flag\",\"variant\":\"__default__\","
                             + "\"evaluationReason\":\"error\",\"errorCode\":\"flag_not_found\","
-                            + "\"timestampSec\":1741780820,\"count\":1"), body);
+                            + "\"timestampSec\":1741780820,\"count\":1}"), body);
         }
     }
 

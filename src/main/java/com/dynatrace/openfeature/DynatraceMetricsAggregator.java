@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 /**
  * In-memory aggregate map backing the Dynatrace evaluation-metrics hook.
  *
- * <p>Implements the two-level structure {@code map[flagKey][variant, reason, errorCode, timestampSec]}.
+ * <p>Implements the two-level structure {@code map[flagKey][variant, reason, errorCode, timestampSec, version]}.
  * Drains are synchronized with writes so evaluations cannot be written into a snapshot after it has been serialized.
  */
 final class DynatraceMetricsAggregator {
@@ -42,20 +42,17 @@ final class DynatraceMetricsAggregator {
             log.debug("dropping evaluation for '{}': no config version observed yet", flagKey);
             return;
         }
-        if (evaluationVersion != null && !version.equals(evaluationVersion)) {
-            return;
-        }
         if (!aggregateMetrics.containsKey(flagKey) && aggregateMetrics.size() >= maxDistinctFlags) {
             log.debug("Dropping metrics due to max aggregator size");
             return;
         }
-        EvaluationMetricKey key = new EvaluationMetricKey(variant, reason, errorCode, timestampSec);
+        EvaluationMetricKey key = new EvaluationMetricKey(variant, reason, errorCode, timestampSec, evaluationVersion);
         aggregateMetrics.computeIfAbsent(flagKey, ignored -> new HashMap<>())
                 .computeIfAbsent(key, EvaluationMetricAggregation::new)
                 .increment();
     }
 
-    /** Records the latest config version observed in flag-evaluation metadata. */
+    /** Records the flag set (config) version, sent as the batch-level {@code version}. */
     synchronized void setVersion(String version) {
         if (version != null && !version.isBlank()) {
             this.version = version;

@@ -27,8 +27,7 @@ import java.util.Map;
  *   <li>{@code __default__} sentinel applied for code-default and error evaluations, or when
  *       the resolver does not return a variant</li>
  *   <li>error codes and reasons normalized to lowercase to match the line protocol</li>
- *   <li>config {@code version} read from flagd's per-evaluation {@code metadata.version}
- *       and stored on the aggregator as a batch-level property</li>
+ *   <li>per-record {@code version} read from flagd's per-evaluation {@code metadata.version}</li>
  * </ul>
  */
 final class DynatraceMetricsHook implements Hook<Object> {
@@ -149,7 +148,8 @@ final class DynatraceMetricsHook implements Hook<Object> {
             return null;
         }
         try {
-            return metadata.getString(VERSION_METADATA_KEY);
+            String version = metadata.getString(VERSION_METADATA_KEY);
+            return version == null || version.isBlank() ? null : version;
         } catch (RuntimeException e) {
             return null;
         }
