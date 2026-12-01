@@ -7,6 +7,8 @@ import dev.openfeature.sdk.HookContext;
 import dev.openfeature.sdk.ImmutableContext;
 import dev.openfeature.sdk.ImmutableMetadata;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -133,29 +135,34 @@ class DynatraceMetricsHookTest {
         assertEquals("type_mismatch", aggregate.getErrorCode());
     }
 
-    @Test
-    void metricsHookPassesVersionFromFlagMetadataToAggregator() {
+    @ParameterizedTest
+    @CsvSource(value = {
+            "1741780800, 1741780800", // differs from the set version
+            "1741780900, 1741780900", // matches the set version
+            "'', NULL",
+            "'  ', NULL",
+            "NULL, NULL",
+    }, nullValues = "NULL")
+    void metricsHookRecordsFlagMetadataVersionPerEvaluation(String metadataVersion, String expectedVersion) {
         DynatraceMetricsAggregator aggregator = new DynatraceMetricsAggregator();
-        // version is set eagerly by the provider before any evaluation arrives;
-        // the hook passes it through to record() so the aggregator can validate it
-        aggregator.setVersion("1741780800");
+        aggregator.setVersion("1741780900");
         DynatraceMetricsHook hook = new DynatraceMetricsHook(
                 aggregator,
                 Clock.fixed(Instant.ofEpochSecond(1741780823), ZoneOffset.UTC));
-        HookContext<Object> ctx = booleanHookContext("header-redesign");
+        ImmutableMetadata.ImmutableMetadataBuilder metadata = ImmutableMetadata.builder();
+        if (metadataVersion != null) {
+            metadata.addString("version", metadataVersion);
+        }
         FlagEvaluationDetails<Object> details = FlagEvaluationDetails.<Object>builder()
                 .flagKey("header-redesign")
                 .variant("control")
                 .reason("TARGETING_MATCH")
-                .flagMetadata(ImmutableMetadata.builder()
-                        .addString("version", "1741780800")
-                        .build())
+                .flagMetadata(metadata.build())
                 .build();
 
-        hook.finallyAfter(ctx, details, Collections.emptyMap());
+        hook.finallyAfter(booleanHookContext("header-redesign"), details, Collections.emptyMap());
 
-        // record must have been stored — version from metadata matched the aggregator's version
-        assertEquals(1L, aggregator.size(), "evaluation must be recorded when version matches");
-        assertEquals("1741780800", aggregator.getVersion());
+        assertNotNull(aggregator.snapshot().get("header-redesign")
+                .get(new EvaluationMetricKey("control", "targeting_match", null, 1741780820, expectedVersion)));
     }
 }
