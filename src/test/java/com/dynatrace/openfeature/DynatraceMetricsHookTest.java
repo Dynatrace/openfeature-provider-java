@@ -140,6 +140,7 @@ class DynatraceMetricsHookTest {
             "1741780800, 1741780800", // differs from the set version
             "1741780900, 1741780900", // matches the set version
             "'', NULL",
+            "'  ', NULL",
             "NULL, NULL",
     }, nullValues = "NULL")
     void metricsHookRecordsFlagMetadataVersionPerEvaluation(String metadataVersion, String expectedVersion) {
