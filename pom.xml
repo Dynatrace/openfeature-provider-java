@@ -46,7 +46,7 @@
         <jackson.version>2.23.0</jackson.version>
         <junit.version>5.13.4</junit.version>
         <junit-platform-suite.version>1.13.4</junit-platform-suite.version>
-        <okhttp.version>4.12.0</okhttp.version><!-- test only; mockwebserver -->
+        <okhttp.version>5.5.1</okhttp.version><!-- test only; mockwebserver -->
         <mockito.version>5.24.0</mockito.version>
         <slf4j.version>2.0.20</slf4j.version>
         <cucumber.version>7.34.3</cucumber.version>
@@ -91,7 +91,7 @@
         <dependency>
             <groupId>com.launchdarkly</groupId>
             <artifactId>okhttp-eventsource</artifactId>
-            <version>4.1.1</version>
+            <version>6.0.0</version>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
@@ -215,6 +215,62 @@
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+            <!-- shade the sse client stack so it can't clash with an app's own okhttp/kotlin -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
+                            <artifactSet>
+                                <includes>
+                                    <include>com.launchdarkly:*</include>
+                                    <include>com.squareup.okhttp3:*</include>
+                                    <include>com.squareup.okio:*</include>
+                                    <include>org.jetbrains.kotlin:*</include>
+                                </includes>
+                            </artifactSet>
+                            <relocations>
+                                <relocation>
+                                    <pattern>com.launchdarkly</pattern>
+                                    <shadedPattern>com.dynatrace.openfeature.shaded.com.launchdarkly</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>okhttp3</pattern>
+                                    <shadedPattern>com.dynatrace.openfeature.shaded.okhttp3</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>okio</pattern>
+                                    <shadedPattern>com.dynatrace.openfeature.shaded.okio</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>kotlin</pattern>
+                                    <shadedPattern>com.dynatrace.openfeature.shaded.kotlin</shadedPattern>
+                                </relocation>
+                            </relocations>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <!-- graalvm config names unrelocated okhttp classes; breaks native builds -->
+                                        <exclude>META-INF/native-image/**</exclude>
+                                        <!-- kotlin compiler metadata for the original packages -->
+                                        <exclude>META-INF/*.kotlin_module</exclude>
+                                        <!-- module descriptors for modules this jar isn't; jar isn't multi-release anyway -->
+                                        <exclude>META-INF/versions/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
