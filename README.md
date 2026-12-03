@@ -10,12 +10,12 @@ The provider evaluates flags in-process: on initialization it fetches your flag 
 <dependency>
   <groupId>com.dynatrace.openfeature</groupId>
   <artifactId>dynatrace-openfeature-provider-java</artifactId>
-  <version>0.6.1-alpha</version> <!-- x-release-please-version -->
+  <version>0.7.0</version> <!-- x-release-please-version -->
 </dependency>
 ```
 
 ```groovy
-implementation 'com.dynatrace.openfeature:dynatrace-openfeature-provider-java:0.6.1-alpha' // x-release-please-version
+implementation 'com.dynatrace.openfeature:dynatrace-openfeature-provider-java:0.7.0' // x-release-please-version
 ```
 
 ## Usage

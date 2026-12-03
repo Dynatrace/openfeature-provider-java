@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.6.1-alpha...v0.7.0) (2026-12-03)
+
+
+### 🐛 Bug Fixes
+
+* **deps:** bump and shade okhttp-eventsource ([#70](https://github.com/Dynatrace/openfeature-provider-java/issues/70)) ([00b8d4e](https://github.com/Dynatrace/openfeature-provider-java/commit/00b8d4e5f62734766554a58322ca0d9ffb4f7f3e))
+
+
+### 🧹 Chore
+
+* **deps-dev:** bump org.codehaus.mojo:exec-maven-plugin from 3.7.0 to 3.8.0 in /examples/local-demo in the local-demo-minor-and-patch group ([#69](https://github.com/Dynatrace/openfeature-provider-java/issues/69)) ([8df7568](https://github.com/Dynatrace/openfeature-provider-java/commit/8df7568f4b00bbd801327363b522b24a3c4ecd9a))
+* **deps-dev:** bump org.junit.platform:junit-platform-suite from 1.13.4 to 6.1.3 ([#59](https://github.com/Dynatrace/openfeature-provider-java/issues/59)) ([001169f](https://github.com/Dynatrace/openfeature-provider-java/commit/001169f12e45f4857031cf69e52580461ac3a8b9))
+* drop alpha prerelease; release-as next minor ([#72](https://github.com/Dynatrace/openfeature-provider-java/issues/72)) ([2c2ed80](https://github.com/Dynatrace/openfeature-provider-java/commit/2c2ed80d867a32c7101cc31e6f3a731f0ed89dda))
+
 ## [0.6.1-alpha](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.6.0-alpha...v0.6.1-alpha) (2026-12-01)
 
 
