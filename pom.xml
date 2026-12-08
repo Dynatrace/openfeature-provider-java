@@ -157,6 +157,20 @@
     </dependencies>
 
     <build>
+        <resources>
+            <!-- keep the default resources -->
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- apache-2.0 text; covers this project and every shaded lib -->
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                </includes>
+            </resource>
+        </resources>
         <testResources>
             <!-- keep the default test resources -->
             <testResource>
@@ -215,6 +229,24 @@
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+            <!-- license list for the shaded libs; non-shaded deps reach consumers with their own metadata -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <version>2.10.1</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>add-third-party</goal>
+                        </goals>
+                        <configuration>
+                            <thirdPartyFilename>META-INF/THIRD-PARTY.txt</thirdPartyFilename>
+                            <includedGroups>com\.launchdarkly|com\.squareup|org\.jetbrains\.kotlin</includedGroups>
+                            <excludedScopes>test,provided</excludedScopes>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!-- shade the sse client stack so it can't clash with an app's own okhttp/kotlin -->
             <plugin>

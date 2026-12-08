@@ -1,0 +1,8 @@
+Dynatrace OpenFeature Provider for Java
+
+This jar bundles third-party libraries, relocated under
+com.dynatrace.openfeature.shaded; see META-INF/THIRD-PARTY.txt.
+
+The bundled OkHttp includes data compiled from the Public Suffix List
+(https://publicsuffix.org/list/public_suffix_list.dat), subject to the
+Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/).
