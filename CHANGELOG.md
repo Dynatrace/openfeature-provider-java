@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.7.0...v0.7.1) (2026-12-08)
+
+
+### 🧹 Chore
+
+* remove one-off release-as overrides ([#73](https://github.com/Dynatrace/openfeature-provider-java/issues/73)) ([4bb7016](https://github.com/Dynatrace/openfeature-provider-java/commit/4bb70169b4ae3ce3b9770e9f78c3139075d850b3))
+
 ## [0.7.0](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.6.1-alpha...v0.7.0) (2026-12-03)
 
 
