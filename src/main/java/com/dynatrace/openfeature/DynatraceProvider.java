@@ -96,10 +96,11 @@ public final class DynatraceProvider extends EventProvider {
     /** True while the SSE stream is open; only selects the poll cadence. */
     private final AtomicBoolean sseConnected = new AtomicBoolean(false);
 
-    private volatile SseManager sseManager;
-
-    /** True while an SSE connection is being opened; reserves the slot without publishing it. */
-    private boolean sseStarting;
+    /**
+     * The stream the current config advertises, or null. Set before the stream is started, so its
+     * own callbacks are recognised; a replaced stream's callbacks are ignored. Guarded by {@code this}.
+     */
+    private SseManager sseManager;
     private volatile PollingManager pollingManager;
 
     // grace timer: transitions STALE -> ERROR after grace period
@@ -387,7 +388,7 @@ public final class DynatraceProvider extends EventProvider {
         metricsFlusher.start();
 
         if (initialConfig != null) {
-            ensureSseStarted(initialConfig);
+            syncSse(initialConfig);
         }
 
         if (initFailure != null) {
@@ -397,57 +398,103 @@ public final class DynatraceProvider extends EventProvider {
     }
 
     /**
-     * Opens the SSE connection using the SSE URL carried in the CDN config, if one is present and
-     * SSE is enabled. Idempotent, so the post-failed-init recovery path can call it on the first
-     * successful poll without risking a second stream.
+     * Follows the SSE stream advertised in {@code body}: opens it if none is open, reconnects when
+     * its URL has rotated, and closes it when the config no longer advertises one, falling back to
+     * polling only. Called with every config that is applied, so the post-failed-init recovery
+     * path opens the stream on its first successful poll too.
+     *
+     * <p>The decision and the field swap happen under the monitor; stopping and starting run
+     * outside it, so a blocking close cannot stall shutdown or the SSE callbacks.
      */
-    private void ensureSseStarted(String body) {
-        SseManager sm;
+    private void syncSse(String body) {
+        if (!sseEnabled) {
+            return;
+        }
+        URI cdnUri = URI.create(cdnUrl);
+        String sseUrl = extractSseUrl(body, cdnUri.getScheme() + "://" + cdnUri.getAuthority());
+
+        SseManager toStop;
+        SseManager toStart = null;
         synchronized (this) {
-            if (!sseEnabled || sseManager != null || sseStarting || shutdown.get()) {
+            if (shutdown.get()) {
                 return;
             }
-            URI cdnUri = URI.create(cdnUrl);
-            String cdnOrigin = cdnUri.getScheme() + "://" + cdnUri.getAuthority();
-            String sseUrl = extractSseUrl(body, cdnOrigin);
+            SseManager current = sseManager;
             if (sseUrl == null) {
-                // The server always sends eventStreams, so this is not worth logging.
-                return;
+                if (current == null) {
+                    return;
+                }
+                log.info("config no longer advertises an SSE stream; falling back to polling only");
+            } else if (current != null) {
+                if (current.url().equals(sseUrl)) {
+                    return;
+                }
+                log.info("SSE stream URL rotated; reconnecting");
             }
-            sm = new SseManager(sseUrl, this::onSseConnected, this::onSseDisconnected, this::onSseMessage);
-            // Reserve the slot; start() runs outside the monitor so it cannot block shutdown.
-            sseStarting = true;
+            toStop = current;
+            detachSseLocked();
+            if (sseUrl != null) {
+                toStart = newSseManager(sseUrl);
+                sseManager = toStart;
+            }
         }
 
-        boolean started = false;
-        try {
-            sm.start();
-            started = true;
-        } catch (Exception e) {
-            log.warn("failed to start SSE connection; falling back to polling-only mode: {}", e.getMessage());
-        } finally {
-            // finally: an Error out of start() must not leave the slot reserved forever.
-            if (!publishSseManager(sm, started) && started) {
-                // shutdown() read sseManager before we could publish, so nothing else stops this.
-                log.debug("provider shut down while SSE was connecting; closing the new stream");
-                sm.stop();
-            }
+        if (toStop != null) {
+            toStop.stop();
+        }
+        if (toStart != null) {
+            startSse(toStart);
         }
     }
 
     /**
-     * Releases the reservation taken by {@link #ensureSseStarted} and publishes {@code sm} so
-     * {@link #shutdown()} can find it.
-     *
-     * @return true if {@code sm} was published, false if the caller still owns it
+     * Forgets the current stream and, if it was connected, returns polling to the disconnected
+     * cadence. The caller stops the stream outside the monitor.
      */
-    private synchronized boolean publishSseManager(SseManager sm, boolean started) {
-        sseStarting = false;
-        if (started && !shutdown.get()) {
-            sseManager = sm;
-            return true;
+    private void detachSseLocked() {
+        sseManager = null;
+        if (sseConnected.getAndSet(false)) {
+            PollingManager pm = pollingManager;
+            if (pm != null) {
+                pm.setInterval(pollIntervalDisconnected);
+            }
         }
-        return false;
+    }
+
+    /** Builds a stream whose callbacks name it, so they can be ignored once it is replaced. */
+    private SseManager newSseManager(String sseUrl) {
+        AtomicReference<SseManager> self = new AtomicReference<>();
+        SseManager sm = new SseManager(sseUrl,
+                () -> onSseConnected(self.get()),
+                () -> onSseDisconnected(self.get()),
+                msg -> onSseMessage(self.get(), msg));
+        self.set(sm);
+        return sm;
+    }
+
+    private void startSse(SseManager sm) {
+        try {
+            sm.start();
+        } catch (Exception e) {
+            log.warn("failed to start SSE connection; falling back to polling-only mode: {}", e.getMessage());
+            synchronized (this) {
+                if (sseManager == sm) {
+                    sseManager = null;
+                }
+            }
+            sm.stop();
+            return;
+        }
+        boolean superseded;
+        synchronized (this) {
+            superseded = sseManager != sm;
+        }
+        if (superseded) {
+            // shutdown or a newer config replaced this stream while it was starting; its stop()
+            // may have run before start() had anything to close, so close it here.
+            log.debug("SSE stream replaced while connecting; closing it");
+            sm.stop();
+        }
     }
 
     /**
@@ -461,11 +508,11 @@ public final class DynatraceProvider extends EventProvider {
         }
         log.info("shutting down Dynatrace provider");
 
-        // spec 6.1: close SSE first. The monitor makes this atomic with the publish in
-        // ensureSseStarted, so exactly one of the two stops the stream.
+        // spec 6.1: close SSE first. A stream still starting sees it was detached and closes itself.
         SseManager sm;
         synchronized (this) {
             sm = sseManager;
+            sseManager = null;
         }
         if (sm != null) {
             sm.stop();
@@ -489,7 +536,29 @@ public final class DynatraceProvider extends EventProvider {
         log.info("Dynatrace provider shut down");
     }
 
-    // SSE only selects the poll cadence; provider state follows CDN fetch outcomes alone
+    // SSE callbacks name the stream they came from, so one already replaced or closed cannot act.
+    private synchronized void onSseConnected(SseManager source) {
+        if (source != null && source == sseManager) {
+            onSseConnected();
+        }
+    }
+
+    private synchronized void onSseDisconnected(SseManager source) {
+        if (source != null && source == sseManager) {
+            onSseDisconnected();
+        }
+    }
+
+    private void onSseMessage(SseManager source, SseMessage msg) {
+        synchronized (this) {
+            if (source == null || source != sseManager) {
+                return;
+            }
+        }
+        onSseMessage(msg);
+    }
+
+    // SSE only selects the poll cadence; provider state follows CDN fetch outcomes alone.
     synchronized void onSseConnected() {
         sseConnected.set(true);
         PollingManager pm = pollingManager;
@@ -564,8 +633,8 @@ public final class DynatraceProvider extends EventProvider {
         try {
             List<String> changed = flagdCore.setFlagsAndGetChangedKeys(json);
             updateMetricsVersionFromFlagSet();
-            // Covers the failed-init case, where there was no config to read an SSE URL from.
-            ensureSseStarted(json);
+            // Every applied config may open, rotate or withdraw the stream
+            syncSse(json);
             return changed;
         } catch (FlagStoreException e) {
             throw new RuntimeException("failed to store flag configuration: " + e.getMessage(), e);

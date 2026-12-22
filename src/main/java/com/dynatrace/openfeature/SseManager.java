@@ -29,13 +29,19 @@ final class SseManager {
     private final Runnable onDisconnected;
     private final Consumer<SseMessage> onMessage;
 
-    private BackgroundEventSource backgroundEventSource;
+    // volatile: stop() may run on another thread while start() is still opening the stream
+    private volatile BackgroundEventSource backgroundEventSource;
 
     SseManager(String sseUrl, Runnable onConnected, Runnable onDisconnected, Consumer<SseMessage> onMessage) {
         this.sseUrl = sseUrl;
         this.onConnected = onConnected;
         this.onDisconnected = onDisconnected;
         this.onMessage = onMessage;
+    }
+
+    /** The stream URL this manager connects to; compared against each new config to detect rotation. */
+    String url() {
+        return sseUrl;
     }
 
     void start() {

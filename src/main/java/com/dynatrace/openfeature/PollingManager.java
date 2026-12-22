@@ -125,6 +125,11 @@ final class PollingManager {
      * Changes the poll cadence and re-anchors the schedule to now. This is a rare, event-driven
      * call (SSE connect/disconnect), so there is no per-cycle reschedule churn. No-op if unchanged.
      */
+    /** The current poll cadence. */
+    Duration interval() {
+        return interval;
+    }
+
     synchronized void setInterval(Duration newInterval) {
         if (newInterval.equals(interval)) {
             return;
