@@ -30,6 +30,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -1020,6 +1021,140 @@ class DynatraceProviderTest {
 
         awaitState(p, ProviderState.READY, 5_000);
         p.shutdown();
+    }
+
+    // -- SSE stream changes advertised by a new config --
+    // The catch-up fetch on connect returns the next config, which is how the advertised stream changes here.
+
+    private static String configWithSseUrl(String url) {
+        return "{\"flags\":{},\"eventStreams\":[{\"type\":\"sse\",\"url\":\"" + url + "\"}]}";
+    }
+
+    private static final String CONFIG_WITHOUT_SSE = "{\"flags\":{}}";
+
+    /** Serves CDN configs in order (repeating the last) and records every SSE connection attempt. */
+    private static final class SseConfigDispatcher extends Dispatcher {
+        private final List<String> configs;
+        private final boolean keepStreamsOpen;
+        final AtomicInteger cdnCalls = new AtomicInteger();
+        final List<String> ssePaths = Collections.synchronizedList(new ArrayList<>());
+
+        SseConfigDispatcher(boolean keepStreamsOpen, String... configs) {
+            this.keepStreamsOpen = keepStreamsOpen;
+            this.configs = List.of(configs);
+        }
+
+        @Override
+        public MockResponse dispatch(RecordedRequest request) {
+            String path = request.getPath();
+            if (path != null && path.startsWith("/sse")) {
+                ssePaths.add(path);
+                MockResponse stream = new MockResponse()
+                        .setResponseCode(200)
+                        .addHeader("Content-Type", "text/event-stream")
+                        .setBody(": connected\n\n");
+                // a throttled body keeps the stream open; otherwise it ends and the client reconnects
+                return keepStreamsOpen ? stream.throttleBody(1, 30, TimeUnit.SECONDS) : stream;
+            }
+            int i = cdnCalls.getAndIncrement();
+            return new MockResponse().setResponseCode(200).setBody(configs.get(Math.min(i, configs.size() - 1)));
+        }
+
+        long count(String path) {
+            synchronized (ssePaths) {
+                return ssePaths.stream().filter(path::equals).count();
+            }
+        }
+    }
+
+    private DynatraceProvider sseProvider(Duration connectedInterval, Duration disconnectedInterval) {
+        return new DynatraceProvider(TEST_KEY, mockCdnUrl(), new FlagdCore(),
+                new CdnFetcher(mockCdnUrl(), httpClient, NO_DELAY_RETRY),
+                connectedInterval, disconnectedInterval, Duration.ofSeconds(30));
+    }
+
+    private static void awaitTrue(BooleanSupplier condition, long timeoutMs, String message)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        fail(message);
+    }
+
+    @Test
+    void rotatedSseUrlReconnectsToTheNewStream() throws Exception {
+        String oldUrl = server.url("/sse?v=1").toString();
+        String newUrl = server.url("/sse?v=2").toString();
+        SseConfigDispatcher d = new SseConfigDispatcher(false, configWithSseUrl(oldUrl), configWithSseUrl(newUrl));
+        server.setDispatcher(d);
+
+        DynatraceProvider p = sseProvider(Duration.ofSeconds(60), Duration.ofSeconds(60));
+        try {
+            p.initialize(new ImmutableContext());
+            awaitTrue(() -> d.count("/sse?v=2") > 0, 5_000, "rotated config should open the new stream");
+
+            // each stream here ends right away, so one still open would reconnect within its backoff
+            long oldAttempts = d.count("/sse?v=1");
+            Thread.sleep(2_500);
+            assertEquals(oldAttempts, d.count("/sse?v=1"), "old stream must be closed, not reconnecting");
+            assertEquals(ProviderState.READY, p.getState());
+        } finally {
+            p.shutdown();
+        }
+    }
+
+    @Test
+    void withdrawnSseStreamFallsBackToPollingOnly() throws Exception {
+        String url = server.url("/sse").toString();
+        SseConfigDispatcher d = new SseConfigDispatcher(true, configWithSseUrl(url), CONFIG_WITHOUT_SSE);
+        server.setDispatcher(d);
+
+        Duration connected = Duration.ofSeconds(60);
+        Duration disconnected = Duration.ofSeconds(30);
+        DynatraceProvider p = sseProvider(connected, disconnected);
+        try {
+            p.initialize(new ImmutableContext());
+            // the stream connects, its catch-up fetch returns the config without a stream
+            awaitTrue(() -> d.cdnCalls.get() >= 2, 5_000, "SSE connect should trigger a catch-up fetch");
+            awaitTrue(() -> disconnected.equals(p.pollingManager().interval()), 2_000,
+                    "withdrawing the stream should return polling to the disconnected cadence");
+            assertEquals(1, d.ssePaths.size());
+
+            // no further catch-up fetches: the closed stream's callbacks are ignored
+            int calls = d.cdnCalls.get();
+            Thread.sleep(500);
+            assertEquals(calls, d.cdnCalls.get());
+            assertEquals(disconnected, p.pollingManager().interval());
+            assertEquals(ProviderState.READY, p.getState());
+        } finally {
+            p.shutdown();
+        }
+    }
+
+    @Test
+    void unchangedSseUrlKeepsTheStream() throws Exception {
+        String url = server.url("/sse").toString();
+        SseConfigDispatcher d = new SseConfigDispatcher(true, configWithSseUrl(url));
+        server.setDispatcher(d);
+
+        Duration connected = Duration.ofSeconds(60);
+        DynatraceProvider p = sseProvider(connected, Duration.ofSeconds(30));
+        try {
+            p.initialize(new ImmutableContext());
+            // the catch-up fetch stores the same config again (a 200), which must not reconnect
+            awaitTrue(() -> d.cdnCalls.get() >= 2, 5_000, "SSE connect should trigger a catch-up fetch");
+            awaitTrue(() -> connected.equals(p.pollingManager().interval()), 2_000,
+                    "a successful fetch with SSE connected should relax the cadence");
+            Thread.sleep(500);
+            assertEquals(1, d.ssePaths.size(), "the same stream URL must not reconnect");
+            assertEquals(2, d.cdnCalls.get());
+        } finally {
+            p.shutdown();
+        }
     }
 
     @Test

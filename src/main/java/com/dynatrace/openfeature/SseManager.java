@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -25,17 +26,25 @@ final class SseManager {
     private static final long IDLE_TIMEOUT_SECONDS = 150;
 
     private final String sseUrl;
-    private final Runnable onConnected;
-    private final Runnable onDisconnected;
-    private final Consumer<SseMessage> onMessage;
+    // callbacks receive this manager, so the provider can ignore a replaced stream
+    private final Consumer<SseManager> onConnected;
+    private final Consumer<SseManager> onDisconnected;
+    private final BiConsumer<SseManager, SseMessage> onMessage;
 
-    private BackgroundEventSource backgroundEventSource;
+    // volatile: stop() may run on another thread while start() is still opening the stream
+    private volatile BackgroundEventSource backgroundEventSource;
 
-    SseManager(String sseUrl, Runnable onConnected, Runnable onDisconnected, Consumer<SseMessage> onMessage) {
+    SseManager(String sseUrl, Consumer<SseManager> onConnected, Consumer<SseManager> onDisconnected,
+               BiConsumer<SseManager, SseMessage> onMessage) {
         this.sseUrl = sseUrl;
         this.onConnected = onConnected;
         this.onDisconnected = onDisconnected;
         this.onMessage = onMessage;
+    }
+
+    /** The stream URL this manager connects to; compared against each new config to detect rotation. */
+    String url() {
+        return sseUrl;
     }
 
     void start() {
@@ -54,13 +63,13 @@ final class SseManager {
             @Override
             public void onOpen() {
                 log.info("SSE connection opened (url={})", maskUrl(sseUrl));
-                onConnected.run();
+                onConnected.accept(SseManager.this);
             }
 
             @Override
             public void onClosed() {
                 log.info("SSE connection closed");
-                onDisconnected.run();
+                onDisconnected.accept(SseManager.this);
             }
 
             @Override
@@ -73,7 +82,7 @@ final class SseManager {
                 }
                 log.debug("SSE event received (event={}, type={}, lastModified={})",
                         event, parsed.type, parsed.lastModified);
-                onMessage.accept(parsed);
+                onMessage.accept(SseManager.this, parsed);
             }
 
             @Override
@@ -84,7 +93,7 @@ final class SseManager {
             @Override
             public void onError(Throwable t) {
                 log.warn("SSE error (url={}): {}", maskUrl(sseUrl), t.getMessage());
-                onDisconnected.run();
+                onDisconnected.accept(SseManager.this);
             }
         };
     }
