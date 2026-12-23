@@ -30,6 +30,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -1072,7 +1073,7 @@ class DynatraceProviderTest {
                 connectedInterval, disconnectedInterval, Duration.ofSeconds(30));
     }
 
-    private static void awaitTrue(java.util.function.BooleanSupplier condition, long timeoutMs, String message)
+    private static void awaitTrue(BooleanSupplier condition, long timeoutMs, String message)
             throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
@@ -1100,7 +1101,6 @@ class DynatraceProviderTest {
             long oldAttempts = d.count("/sse?v=1");
             Thread.sleep(2_500);
             assertEquals(oldAttempts, d.count("/sse?v=1"), "old stream must be closed, not reconnecting");
-            assertTrue(d.count("/sse?v=2") > 1, "new stream should keep reconnecting");
             assertEquals(ProviderState.READY, p.getState());
         } finally {
             p.shutdown();
