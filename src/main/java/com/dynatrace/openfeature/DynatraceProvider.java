@@ -463,13 +463,7 @@ public final class DynatraceProvider extends EventProvider {
 
     /** Builds a stream whose callbacks name it, so they can be ignored once it is replaced. */
     private SseManager newSseManager(String sseUrl) {
-        AtomicReference<SseManager> self = new AtomicReference<>();
-        SseManager sm = new SseManager(sseUrl,
-                () -> onSseConnected(self.get()),
-                () -> onSseDisconnected(self.get()),
-                msg -> onSseMessage(self.get(), msg));
-        self.set(sm);
-        return sm;
+        return new SseManager(sseUrl, this::onSseConnected, this::onSseDisconnected, this::onSseMessage);
     }
 
     private void startSse(SseManager sm) {
@@ -538,20 +532,20 @@ public final class DynatraceProvider extends EventProvider {
 
     // SSE callbacks name the stream they came from, so one already replaced or closed cannot act.
     private synchronized void onSseConnected(SseManager source) {
-        if (source != null && source == sseManager) {
+        if (source == sseManager) {
             onSseConnected();
         }
     }
 
     private synchronized void onSseDisconnected(SseManager source) {
-        if (source != null && source == sseManager) {
+        if (source == sseManager) {
             onSseDisconnected();
         }
     }
 
     private void onSseMessage(SseManager source, SseMessage msg) {
         synchronized (this) {
-            if (source == null || source != sseManager) {
+            if (source != sseManager) {
                 return;
             }
         }

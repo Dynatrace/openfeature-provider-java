@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -17,7 +18,7 @@ class SseManagerTest {
     @Test
     void onOpenCallsOnConnected() throws Exception {
         AtomicInteger connected = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, connected::incrementAndGet, () -> {}, m -> {});
+        SseManager mgr = new SseManager(SSE_URL, s -> connected.incrementAndGet(), s -> {}, (s, m) -> {});
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onOpen();
@@ -28,7 +29,7 @@ class SseManagerTest {
     @Test
     void onClosedCallsOnDisconnected() throws Exception {
         AtomicInteger disconnected = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, disconnected::incrementAndGet, m -> {});
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> disconnected.incrementAndGet(), (s, m) -> {});
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onClosed();
@@ -39,7 +40,7 @@ class SseManagerTest {
     @Test
     void onErrorCallsOnDisconnected() {
         AtomicInteger disconnected = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, disconnected::incrementAndGet, m -> {});
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> disconnected.incrementAndGet(), (s, m) -> {});
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onError(new RuntimeException("network failure"));
@@ -50,7 +51,7 @@ class SseManagerTest {
     @Test
     void onMessageParsesAndDispatchesParsedEnvelope() throws Exception {
         AtomicReference<SseMessage> received = new AtomicReference<>();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, () -> {}, received::set);
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> {}, (s, m) -> received.set(m));
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onMessage("flag-update", new MessageEvent(
@@ -68,7 +69,7 @@ class SseManagerTest {
     @Test
     void onMessageParsesFlat() throws Exception {
         AtomicReference<SseMessage> received = new AtomicReference<>();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, () -> {}, received::set);
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> {}, (s, m) -> received.set(m));
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onMessage("flag-update", new MessageEvent(
@@ -84,7 +85,7 @@ class SseManagerTest {
     @Test
     void onMessageDropsUnparseablePayload() throws Exception {
         AtomicInteger messages = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, () -> {}, m -> messages.incrementAndGet());
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> {}, (s, m) -> messages.incrementAndGet());
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onMessage("flag-update", new MessageEvent("not-json"));
@@ -95,7 +96,7 @@ class SseManagerTest {
     @Test
     void onMessageDropsPayloadMissingType() throws Exception {
         AtomicInteger messages = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, () -> {}, m -> messages.incrementAndGet());
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> {}, (s, m) -> messages.incrementAndGet());
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onMessage("flag-update", new MessageEvent(
@@ -107,8 +108,8 @@ class SseManagerTest {
     @Test
     void onCommentDoesNotCallAnyCallback() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        Runnable count = calls::incrementAndGet;
-        SseManager mgr = new SseManager(SSE_URL, count, count, m -> calls.incrementAndGet());
+        Consumer<SseManager> count = s -> calls.incrementAndGet();
+        SseManager mgr = new SseManager(SSE_URL, count, count, (s, m) -> calls.incrementAndGet());
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onComment(":heartbeat");
@@ -119,7 +120,7 @@ class SseManagerTest {
     @Test
     void onOpenDoesNotCallDisconnected() throws Exception {
         AtomicInteger disconnected = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, disconnected::incrementAndGet, m -> {});
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> disconnected.incrementAndGet(), (s, m) -> {});
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onOpen();
@@ -129,7 +130,7 @@ class SseManagerTest {
 
     @Test
     void stopIsIdempotentWhenNotStarted() {
-        SseManager mgr = new SseManager(SSE_URL, () -> {}, () -> {}, m -> {});
+        SseManager mgr = new SseManager(SSE_URL, s -> {}, s -> {}, (s, m) -> {});
         assertDoesNotThrow(mgr::stop);
         assertDoesNotThrow(mgr::stop); // double stop
     }
@@ -139,8 +140,8 @@ class SseManagerTest {
         AtomicInteger connected = new AtomicInteger();
         AtomicInteger disconnected = new AtomicInteger();
         AtomicInteger messages = new AtomicInteger();
-        SseManager mgr = new SseManager(SSE_URL, connected::incrementAndGet,
-                disconnected::incrementAndGet, m -> messages.incrementAndGet());
+        SseManager mgr = new SseManager(SSE_URL, s -> connected.incrementAndGet(),
+                s -> disconnected.incrementAndGet(), (s, m) -> messages.incrementAndGet());
         BackgroundEventHandler handler = mgr.createHandler();
 
         handler.onMessage("update", new MessageEvent(
