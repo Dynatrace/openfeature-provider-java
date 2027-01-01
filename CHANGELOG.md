@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.1](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.7.0...v0.7.1) (2026-12-23)
+
+
+### ✨ New Features
+
+* **sse:** follow stream changes advertised by new configs ([#81](https://github.com/Dynatrace/openfeature-provider-java/issues/81)) ([dd891aa](https://github.com/Dynatrace/openfeature-provider-java/commit/dd891aaa86cae0c7aa44dcaf70fe7e440b9ee643))
+
+
+### 🐛 Bug Fixes
+
+* **deps:** bump the minor-and-patch group with 3 updates ([#80](https://github.com/Dynatrace/openfeature-provider-java/issues/80)) ([bdcc401](https://github.com/Dynatrace/openfeature-provider-java/commit/bdcc40134d2195130993d24a9941c217e29f61d0))
+
+
+### 🧹 Chore
+
+* **deps-dev:** bump the minor-and-patch group with 3 updates ([#77](https://github.com/Dynatrace/openfeature-provider-java/issues/77)) ([6137c20](https://github.com/Dynatrace/openfeature-provider-java/commit/6137c2023c2f4157d7e519d23e9652dc1ada2ea8))
+* **deps:** bump com.dynatrace.openfeature:dynatrace-openfeature-provider-java from 0.6.0-alpha to 0.7.0 in /examples/local-demo in the local-demo-minor-and-patch group ([#76](https://github.com/Dynatrace/openfeature-provider-java/issues/76)) ([f452170](https://github.com/Dynatrace/openfeature-provider-java/commit/f4521705b7fc39fdf375c3eeb65bdce2e15b154d))
+* remove one-off release-as overrides ([#73](https://github.com/Dynatrace/openfeature-provider-java/issues/73)) ([4bb7016](https://github.com/Dynatrace/openfeature-provider-java/commit/4bb70169b4ae3ce3b9770e9f78c3139075d850b3))
+
 ## [0.7.0](https://github.com/Dynatrace/openfeature-provider-java/compare/v0.6.1-alpha...v0.7.0) (2026-12-03)
 
 
